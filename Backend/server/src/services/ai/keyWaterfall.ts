@@ -2,12 +2,9 @@
  * Waterfall dam key rotation.
  *
  * Keys are held in strict priority order. Every call starts at the top of the
- * waterfall (key #1) and only spills down to the next key when the one above it
- * fails in a way that another key could plausibly fix — that is the "gate
- * opening". A key whose gate is open is marked as *overflowing* for a cooldown
- * window and is skipped entirely on subsequent calls, so an exhausted key does
- * not cost every later request a wasted round-trip. Once its cooldown expires
- * the gate closes and the waterfall returns to preferring it again.
+ * waterfall (key #1) and only spills down when the failure is key-specific.
+ * Cooldowns can apply to one key or the whole pool. Providers choose whether
+ * to make a last-resort attempt against cooling keys.
  *
  * This module is deliberately provider-agnostic: it knows nothing about Gemini,
  * HTTP, or JSON. Callers supply the keys and a `classify` function that decides
@@ -17,7 +14,7 @@
 /**
  * What a failed attempt means for the key that produced it.
  *
- * - `exhausted` — the key is rate limited or out of quota. Another key fixes it.
+ * - `exhausted` — a key or shared quota pool is rate limited or out of quota.
  * - `invalid`   — the key is rejected outright (revoked, malformed, no access).
  *                 Another key fixes it, but this one stays down much longer.
  * - `transient` — upstream hiccup (5xx, socket error, timeout). Not the key's
@@ -35,6 +32,8 @@ export interface KeyFailure {
     kind: FailureKind;
     /** Short human-readable reason, safe to log. Must never contain the key. */
     reason: string;
+    /** Quota limits may apply to the whole configured provider pool, not one key. */
+    scope?: "key" | "pool";
     /**
      * Overrides the configured cooldown for this failure, in milliseconds.
      * Use it to honour a server-supplied hint such as `Retry-After`.
@@ -47,8 +46,6 @@ export interface AttemptContext {
     position: number;
     /** Human label such as `key #2`. Safe to log. */
     label: string;
-    /** True when this key was tried despite still being in cooldown. */
-    lastResort: boolean;
 }
 
 export interface AttemptEvent extends AttemptContext {
@@ -63,6 +60,8 @@ export interface WaterfallOptions {
     /** Keys in priority order. Index 0 is tried first. */
     keys: string[];
     classify: (error: unknown) => KeyFailure;
+    /** Preserve legacy final attempts for providers where a retry may still work. */
+    retryCoolingKeys?: boolean;
     /** Per-kind cooldown overrides, in milliseconds. */
     cooldownMs?: Partial<Record<CoolingFailureKind, number>>;
     /** Observability hook. Defaults to a console logger. */
@@ -80,17 +79,29 @@ const DEFAULT_COOLDOWN_MS: Record<CoolingFailureKind, number> = {
     transient: 5_000,
 };
 
-/** Thrown when every key in the waterfall has been tried and all of them failed. */
+/** Thrown when a key failure or pool quota blocks the current request. */
 export class AllKeysExhaustedError extends Error {
     /** Rendered by the shared error middleware. */
     readonly statusCode = 503;
     readonly attempts: AttemptEvent[];
+    readonly retryAfterMs: number | null;
 
-    constructor(label: string, attempts: AttemptEvent[]) {
+    constructor(label: string, attempts: AttemptEvent[], retryAfterMs: number | null) {
         const summary = attempts.map((a) => `${a.label}: ${a.outcome} (${a.reason})`).join("; ");
-        super(`All ${attempts.length} ${label} API keys failed. ${summary}`);
+        super(`All ${attempts.length} ${label} API keys failed.${summary ? ` ${summary}` : ""}`);
         this.name = "AllKeysExhaustedError";
         this.attempts = attempts;
+        this.retryAfterMs = retryAfterMs;
+    }
+}
+
+/** Thrown without making an upstream request when every key is cooling down. */
+export class AllKeysCoolingDownError extends Error {
+    readonly statusCode = 503;
+
+    constructor(label: string, readonly retryAfterMs: number) {
+        super(`All ${label} API keys are cooling down.`);
+        this.name = "AllKeysCoolingDownError";
     }
 }
 
@@ -117,7 +128,7 @@ interface Gate {
     key: string;
     label: string;
     masked: string;
-    /** Epoch ms until which this key is overflowing and should be skipped. */
+    /** Epoch ms until which this key, or the shared pool, should be skipped. */
     overflowUntil: number;
     lastFailure: { kind: FailureKind; reason: string; at: string } | null;
     successes: number;
@@ -140,6 +151,7 @@ export class KeyWaterfall {
     private readonly classify: (error: unknown) => KeyFailure;
     private readonly cooldowns: Record<CoolingFailureKind, number>;
     private readonly onAttempt: (event: AttemptEvent) => void;
+    private readonly retryCoolingKeys: boolean;
 
     constructor(options: WaterfallOptions) {
         const keys = options.keys.map((key) => key.trim()).filter(Boolean);
@@ -151,6 +163,7 @@ export class KeyWaterfall {
         this.classify = options.classify;
         this.cooldowns = { ...DEFAULT_COOLDOWN_MS, ...options.cooldownMs };
         this.onAttempt = options.onAttempt ?? defaultAttemptLogger(options.label);
+        this.retryCoolingKeys = options.retryCoolingKeys ?? true;
 
         this.gates = keys.map((key, index) => ({
             position: index + 1,
@@ -169,20 +182,30 @@ export class KeyWaterfall {
     }
 
     /**
-     * Runs `operation` against the highest-priority key that is not currently
-     * overflowing, spilling down the waterfall on each recoverable failure.
+     * Runs `operation` against ready keys in priority order, spilling down only
+     * when another key could help. Cooling-key last-resort attempts are opt-in.
      *
      * Resolves with the first successful result. Rethrows immediately on a
-     * `fatal` failure, and throws `AllKeysExhaustedError` if every key fails.
+     * `fatal` failure, and throws when every key fails or is cooling down.
      */
     async run<T>(operation: (key: string, context: AttemptContext) => Promise<T>): Promise<T> {
         const attempts: AttemptEvent[] = [];
 
-        for (const { gate, lastResort } of this.attemptOrder()) {
+        const now = Date.now();
+        const readyGates = this.gates.filter((gate) => gate.overflowUntil <= now);
+        if (readyGates.length === 0 && !this.retryCoolingKeys) {
+            const retryAt = Math.min(...this.gates.map((gate) => gate.overflowUntil));
+            throw new AllKeysCoolingDownError(this.label, Math.max(0, retryAt - Date.now()));
+        }
+
+        const orderedGates = this.retryCoolingKeys
+            ? [...readyGates, ...this.gates.filter((gate) => gate.overflowUntil > now)]
+            : readyGates;
+
+        for (const gate of orderedGates) {
             const context: AttemptContext = {
                 position: gate.position,
                 label: gate.label,
-                lastResort,
             };
             const startedAt = Date.now();
 
@@ -219,33 +242,29 @@ export class KeyWaterfall {
                     throw error;
                 }
 
-                gate.overflowUntil = Date.now() + (failure.cooldownMs ?? this.cooldowns[failure.kind]);
+                const overflowUntil = Date.now() + (failure.cooldownMs ?? this.cooldowns[failure.kind]);
+                gate.overflowUntil = overflowUntil;
+
+                if (failure.scope === "pool") {
+                    for (const poolGate of this.gates) {
+                        poolGate.overflowUntil = Math.max(poolGate.overflowUntil, overflowUntil);
+                        poolGate.lastFailure = gate.lastFailure;
+                    }
+                    throw new AllKeysExhaustedError(
+                        this.label,
+                        attempts,
+                        Math.max(0, overflowUntil - Date.now()),
+                    );
+                }
             }
         }
 
-        throw new AllKeysExhaustedError(this.label, attempts);
-    }
-
-    /**
-     * Keys that are ready, in priority order, followed by the overflowing ones
-     * as a last resort. The tail matters: if every key is cooling down we still
-     * make a real attempt rather than failing without touching the network.
-     * Each key appears exactly once, so a single `run` never retries a key.
-     */
-    private attemptOrder(): Array<{ gate: Gate; lastResort: boolean }> {
-        const now = Date.now();
-        const ready: Array<{ gate: Gate; lastResort: boolean }> = [];
-        const overflowing: Array<{ gate: Gate; lastResort: boolean }> = [];
-
-        for (const gate of this.gates) {
-            if (gate.overflowUntil <= now) {
-                ready.push({ gate, lastResort: false });
-            } else {
-                overflowing.push({ gate, lastResort: true });
-            }
-        }
-
-        return [...ready, ...overflowing];
+        const retryAt = Math.min(...this.gates.map((gate) => gate.overflowUntil));
+        throw new AllKeysExhaustedError(
+            this.label,
+            attempts,
+            Math.max(0, retryAt - Date.now()),
+        );
     }
 
     private emit(event: AttemptEvent, sink: AttemptEvent[]): void {
@@ -286,11 +305,7 @@ function defaultAttemptLogger(label: string) {
     return (event: AttemptEvent): void => {
         if (event.outcome === "success") {
             // Successes are the hot path; keep them quiet unless a spill happened.
-            if (event.position > 1 || event.lastResort) {
-                console.info(
-                    `[${label}] served by ${event.label}${event.lastResort ? " (last resort)" : ""} in ${event.durationMs}ms`
-                );
-            }
+            if (event.position > 1) console.info(`[${label}] served by ${event.label} in ${event.durationMs}ms`);
             return;
         }
 

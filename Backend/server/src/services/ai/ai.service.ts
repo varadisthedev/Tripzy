@@ -12,7 +12,12 @@ import {
     type GeminiRequestBody,
 } from "./gemini.provider.js";
 import { callNvidia, getNvidiaModels, isNvidiaConfigured } from "./nvidia.provider.js";
-import { AllKeysExhaustedError, KeyWaterfall, NoKeysConfiguredError } from "./keyWaterfall.js";
+import {
+    AllKeysCoolingDownError,
+    AllKeysExhaustedError,
+    KeyWaterfall,
+    NoKeysConfiguredError,
+} from "./keyWaterfall.js";
 
 export interface GenerateOptions {
     prompt: string;
@@ -101,12 +106,22 @@ function isCircuitOpen(key: string): boolean {
 
 let geminiWaterfall: KeyWaterfall | null = null;
 
+export class AiProvidersExhaustedError extends Error {
+    readonly statusCode = 503;
+
+    constructor(readonly retryAfterMs: number | null = null) {
+        super("All configured AI providers are temporarily unavailable. Please try again later.");
+        this.name = "AiProvidersExhaustedError";
+    }
+}
+
 function getGeminiWaterfall(): KeyWaterfall {
     if (!geminiWaterfall) {
         geminiWaterfall = new KeyWaterfall({
             label: "gemini",
             keys: env.GEMINI_API_KEYS,
             classify: classifyGeminiFailure,
+            retryCoolingKeys: false,
         });
     }
     return geminiWaterfall;
@@ -150,13 +165,21 @@ function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function buildGeminiModelChain(
+    primary: string,
+    configuredFallbacks: string[] | undefined,
+    defaults: string[],
+): string[] {
+    const fallbacks = configuredFallbacks?.length ? configuredFallbacks : defaults;
+    return [...new Set([primary, ...fallbacks.map((model) => model.trim()).filter(Boolean)])];
+}
+
 function getGeminiModelFallbacks(options: GenerateOptions): string[] {
-    if (options.modelFallbacks?.length) return options.modelFallbacks;
-    if (env.GEMINI_MODEL_FALLBACKS?.length) {
-        return env.GEMINI_MODEL_FALLBACKS.split(",").map((s) => s.trim()).filter(Boolean);
-    }
     const primary = options.model ?? env.GEMINI_MODEL;
-    return [primary, ...DEFAULT_GEMINI_MODEL_FALLBACKS.filter((m) => m !== primary)];
+    const configuredFallbacks = options.modelFallbacks?.length
+        ? options.modelFallbacks
+        : env.GEMINI_MODEL_FALLBACKS?.split(",").map((model) => model.trim()).filter(Boolean);
+    return buildGeminiModelChain(primary, configuredFallbacks, DEFAULT_GEMINI_MODEL_FALLBACKS);
 }
 
 async function generateWithGemini(options: GenerateOptions, extraConfig?: Record<string, unknown>): Promise<GenerateResult<string>> {
@@ -214,9 +237,8 @@ async function generateWithGemini(options: GenerateOptions, extraConfig?: Record
                 } catch (error) {
                     lastError = error as Error;
 
-                    // Every key in the waterfall reported "overloaded" — no retry or
-                    // model swap fixes that, and each one only delays the user
-                    // further. Skip straight out to generateWithFallback's NVIDIA leg.
+                    // A provider overload is not fixed by another model retry;
+                    // skip straight to generateWithFallback's NVIDIA leg.
                     if (
                         error instanceof AllKeysExhaustedError &&
                         error.attempts.some((a) => a.reason === GEMINI_OVERLOAD_REASON)
@@ -224,6 +246,13 @@ async function generateWithGemini(options: GenerateOptions, extraConfig?: Record
                         console.warn(
                             `[AI] Gemini overloaded | reqId=${requestId} | model=${model} — skipping remaining retries/models, falling back to NVIDIA`,
                         );
+                        throw lastError;
+                    }
+
+                    // This model's keys have all failed or are still cooling
+                    // down. Repeating the same waterfall cannot help; let the
+                    // next provider handle the request.
+                    if (error instanceof AllKeysExhaustedError || error instanceof AllKeysCoolingDownError) {
                         throw lastError;
                     }
 
@@ -296,11 +325,35 @@ async function generateWithFallback<T>(
     try {
         if (env.GEMINI_API_KEYS.length === 0) throw new NoKeysConfiguredError("ai");
         return await run(await generateWithGemini(options, json ? { responseMimeType: "application/json" } : undefined));
-    } catch (error) {
-        if (!isNvidiaConfigured() || (error as { statusCode?: number }).statusCode === 400) throw error;
-        console.warn(`[AI] Gemini failed (${(error as Error).message}); falling back to NVIDIA`);
-        return run(await generateWithNvidia(options, json));
+    } catch (geminiError) {
+        if ((geminiError as { statusCode?: number }).statusCode === 400) throw geminiError;
+        if (!isNvidiaConfigured()) {
+            if (
+                (geminiError as { statusCode?: number }).statusCode === 503 &&
+                !(geminiError instanceof NoKeysConfiguredError)
+            ) {
+                throw new AiProvidersExhaustedError(getRetryAfterMs(geminiError));
+            }
+            throw geminiError;
+        }
+
+        console.warn(`[AI] Gemini failed (${(geminiError as Error).message}); falling back to NVIDIA`);
+        let nvidiaResult: GenerateResult<string>;
+        try {
+            nvidiaResult = await generateWithNvidia(options, json);
+        } catch (nvidiaError) {
+            console.error(`[AI] All configured providers failed: ${(nvidiaError as Error).message}`);
+            throw new AiProvidersExhaustedError(getRetryAfterMs(geminiError));
+        }
+        return run(nvidiaResult);
     }
+}
+
+function getRetryAfterMs(error: unknown): number | null {
+    const retryAfterMs = (error as { retryAfterMs?: unknown } | null)?.retryAfterMs;
+    return typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs)
+        ? Math.max(0, retryAfterMs)
+        : null;
 }
 
 export function generateText(options: GenerateOptions): Promise<GenerateResult<string>> {

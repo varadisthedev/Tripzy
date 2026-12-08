@@ -12,6 +12,7 @@ import {
 } from "./itinerary.schema.js";
 import { presentItinerary, presentItineraryListItem } from "./itinerary.presenter.js";
 import { GeminiContentError } from "../../services/ai/gemini.provider.js";
+import { AiProvidersExhaustedError } from "../../services/ai/ai.service.js";
 
 function itineraryIdParam(req: Request): string {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -19,7 +20,11 @@ function itineraryIdParam(req: Request): string {
 }
 
 /** Shared mapping from a thrown generation error to an HTTP status + body, used by both the plain-JSON and SSE response paths below. */
-function describeGenerateError(error: unknown): { statusCode: number; body: Record<string, unknown> } {
+function describeGenerateError(error: unknown): {
+    statusCode: number;
+    body: Record<string, unknown>;
+    retryAfterSeconds?: number;
+} {
     if (error instanceof z.ZodError) {
         return {
             statusCode: 422,
@@ -31,6 +36,19 @@ function describeGenerateError(error: unknown): { statusCode: number; body: Reco
     }
     if (error instanceof GeminiContentError) {
         return { statusCode: error.statusCode ?? 422, body: { message: error.message } };
+    }
+    if (error instanceof AiProvidersExhaustedError) {
+        const retryAfterSeconds = error.retryAfterMs === null
+            ? undefined
+            : Math.ceil(error.retryAfterMs / 1000);
+        return {
+            statusCode: error.statusCode,
+            ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+            body: {
+                message: error.message,
+                ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+            },
+        };
     }
     if (error instanceof Error && (error.message.includes("API key") || error.message.includes("not configured"))) {
         return {
@@ -68,7 +86,10 @@ export async function generateDirectItinerary(req: Request, res: Response): Prom
             });
         } catch (error) {
             console.error("Generate direct itinerary error:", error);
-            const { statusCode, body } = describeGenerateError(error);
+            const { statusCode, body, retryAfterSeconds } = describeGenerateError(error);
+            if (retryAfterSeconds !== undefined) {
+                res.setHeader("Retry-After", String(retryAfterSeconds));
+            }
             res.status(statusCode).json(body);
         }
         return;
@@ -271,6 +292,19 @@ export async function regenerateItinerary(req: Request, res: Response): Promise<
     } catch (error) {
         console.error("Regenerate error:", error);
         if (error instanceof Error) {
+            if (error instanceof AiProvidersExhaustedError) {
+                const retryAfterSeconds = error.retryAfterMs === null
+                    ? undefined
+                    : Math.ceil(error.retryAfterMs / 1000);
+                if (retryAfterSeconds !== undefined) {
+                    res.setHeader("Retry-After", String(retryAfterSeconds));
+                }
+                res.status(error.statusCode).json({
+                    message: error.message,
+                    ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+                });
+                return;
+            }
             if (error.message.includes("not found")) {
                 res.status(404).json({ message: error.message });
                 return;

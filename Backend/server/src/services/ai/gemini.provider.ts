@@ -58,7 +58,16 @@ type GeminiErrorBody = {
         code?: number;
         message?: string;
         status?: string;
-        details?: Array<{ reason?: string; "@type"?: string }>;
+        details?: Array<{
+            reason?: string;
+            "@type"?: string;
+            retryDelay?: string;
+            violations?: Array<{
+                quotaId?: string;
+                quotaMetric?: string;
+                description?: string;
+            }>;
+        }>;
     };
 };
 
@@ -72,6 +81,101 @@ function errorReason(body: unknown): string {
     const error = (body as GeminiErrorBody)?.error;
     const detailReason = error?.details?.find((detail) => detail.reason)?.reason;
     return (detailReason || error?.status || "").toUpperCase();
+}
+
+function retryInfoMs(body: unknown): number | null {
+    const details = (body as GeminiErrorBody)?.error?.details ?? [];
+    const retryInfo = details.find((detail) => detail["@type"]?.endsWith("RetryInfo"));
+    const match = retryInfo?.retryDelay?.match(/^(\d+(?:\.\d+)?)s$/);
+    return match ? Math.ceil(Number(match[1]) * 1000) : null;
+}
+
+function isDailyQuota(body: unknown): boolean {
+    const details = (body as GeminiErrorBody)?.error?.details ?? [];
+    const quotaNames = details
+        .flatMap((detail) => detail.violations ?? [])
+        .flatMap((violation) => [
+            violation.quotaId ?? "",
+            violation.quotaMetric ?? "",
+            violation.description ?? "",
+        ])
+        .join(" ");
+    const message = describeGeminiError(body);
+    return /per[_\s-]?day|daily|requests per day|tokens per day|\b(?:RPD|TPD)\b/i.test(
+        `${quotaNames} ${message}`,
+    );
+}
+
+function isSpendQuota(body: unknown): boolean {
+    const details = (body as GeminiErrorBody)?.error?.details ?? [];
+    const quotaNames = details
+        .flatMap((detail) => detail.violations ?? [])
+        .flatMap((violation) => [
+            violation.quotaId ?? "",
+            violation.quotaMetric ?? "",
+            violation.description ?? "",
+        ])
+        .join(" ");
+    return /spend.?based|spend.?rate|cost.?limit/i.test(
+        `${quotaNames} ${describeGeminiError(body)}`,
+    );
+}
+
+function pacificMidnightCooldownMs(now = Date.now()): number {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Los_Angeles",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+    });
+    const partsAt = (timestamp: number): Record<string, number> =>
+        Object.fromEntries(
+            formatter
+                .formatToParts(new Date(timestamp))
+                .filter((part) => part.type !== "literal")
+                .map((part) => [part.type, Number(part.value)]),
+        );
+    const localNow = partsAt(now);
+    const nextDate = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day + 1));
+    const localMidnightAsUtc = Date.UTC(
+        nextDate.getUTCFullYear(),
+        nextDate.getUTCMonth(),
+        nextDate.getUTCDate(),
+    );
+    let midnight = localMidnightAsUtc;
+
+    for (let i = 0; i < 3; i++) {
+        const localAtCandidate = partsAt(midnight);
+        const localAsUtc = Date.UTC(
+            localAtCandidate.year,
+            localAtCandidate.month - 1,
+            localAtCandidate.day,
+            localAtCandidate.hour,
+            localAtCandidate.minute,
+            localAtCandidate.second,
+        );
+        const offset = localAsUtc - Math.floor(midnight / 1000) * 1000;
+        midnight = localMidnightAsUtc - offset;
+    }
+
+    return Math.max(0, midnight - now);
+}
+
+function quotaCooldownMs(error: GeminiHttpError): number {
+    if (error.retryAfterMs !== null) return error.retryAfterMs;
+
+    const retryInfo = retryInfoMs(error.body);
+    if (retryInfo !== null) return retryInfo;
+    if (isDailyQuota(error.body)) return pacificMidnightCooldownMs();
+    if (isSpendQuota(error.body)) return 10 * 60_000;
+
+    // RPM/TPM limits are evaluated over minute windows. Exact limits vary by
+    // project and model, so prefer the upstream retry hints above when present.
+    return 60_000;
 }
 
 /**
@@ -129,8 +233,9 @@ export function classifyGeminiFailure(error: unknown): KeyFailure {
         if (error.status === 429 || reason === "RESOURCE_EXHAUSTED" || reason === "RATE_LIMIT_EXCEEDED") {
             return {
                 kind: "exhausted",
-                reason: "quota or rate limit reached",
-                ...(error.retryAfterMs !== null ? { cooldownMs: error.retryAfterMs } : {}),
+                scope: "pool",
+                reason: "project quota or rate limit reached",
+                cooldownMs: quotaCooldownMs(error),
             };
         }
 
@@ -145,7 +250,12 @@ export function classifyGeminiFailure(error: unknown): KeyFailure {
                 // Still `transient` (another key may not be overloaded), but a
                 // short cooldown and the dedicated reason string so ai.service.ts
                 // can recognise it and stop spilling through retries/models.
-                return { kind: "transient", reason: GEMINI_OVERLOAD_REASON, cooldownMs: 1500 };
+                return {
+                    kind: "transient",
+                    scope: "pool",
+                    reason: GEMINI_OVERLOAD_REASON,
+                    cooldownMs: 1500,
+                };
             }
             return { kind: "transient", reason: `upstream ${error.status}` };
         }
