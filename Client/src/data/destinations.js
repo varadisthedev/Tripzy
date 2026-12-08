@@ -1,77 +1,76 @@
 // src/data/destinations.js
 
+import { heroImage } from "./heroImages";
+
 // ===============================
 // KASHMIR IMAGES
 // ===============================
-import kashmir from "../assets/images/Kashmir.jpg";
-import srinagar from "../assets/images/Srinagar.jpeg";
-import gulmarg from "../assets/images/Gulmarg.jpeg";
-import pahalgam from "../assets/images/Pahalgam.jpeg";
-import sonamarg from "../assets/images/Sonamarg.jpeg";
+import srinagar from "../assets/images/Srinagar.avif";
+import gulmarg from "../assets/images/Gulmarg.avif";
+import pahalgam from "../assets/images/Pahalgam.avif";
+import sonamarg from "../assets/images/Sonamarg.avif";
 
 // ===============================
 // RAJASTHAN IMAGES
 // ===============================
-import rajasthan from "../assets/images/Rajasthan.jpg";
-import jaisalmer from "../assets/images/Jaisalmer.jpeg";
-import jaipur from "../assets/images/Jaipur.jpeg";
-import udaipur from "../assets/images/Udaipur.jpeg";
-import jodhpur from "../assets/images/Jodhpur.jpeg";
+import jaisalmer from "../assets/images/Jaisalmer.avif";
+import jaipur from "../assets/images/Jaipur.avif";
+import udaipur from "../assets/images/Udaipur.avif";
+import jodhpur from "../assets/images/Jodhpur.avif";
 
 // ===============================
 // KERALA IMAGES
 // ===============================
-import kerala from "../assets/images/Kerela.jpg";
-import munnar from "../assets/images/Munnar.jpeg";
-import alleppey from "../assets/images/Alleppey.jpeg";
-import kochi from "../assets/images/Kochi.jpeg";
-import varkala from "../assets/images/Varkala.jpeg";
+import munnar from "../assets/images/Munnar.avif";
+import alleppey from "../assets/images/Alleppey.avif";
+import kochi from "../assets/images/Kochi.avif";
+import varkala from "../assets/images/Varkala.avif";
 
 // ===============================
 // GOA IMAGES
 // ===============================
-import goa from "../assets/images/Goa.jpg";
-import panjim from "../assets/images/Panjim.jpeg";
-import calangute from "../assets/images/Calangute.jpeg";
-import anjuna from "../assets/images/Anjuna.jpeg";
-import palolem from "../assets/images/Palolem.jpeg";
+import panjim from "../assets/images/Panjim.avif";
+import calangute from "../assets/images/Calangute.avif";
+import anjuna from "../assets/images/Anjuna.avif";
+import palolem from "../assets/images/Palolem.avif";
 
 // ===============================
 // MEGHALAYA IMAGES
 // ===============================
-import meghalaya from "../assets/images/Meghalaya.jpg";
-import shillong from "../assets/images/Shillong.jpeg";
-import cherrapunji from "../assets/images/Cherrapunji.jpeg";
-import dawki from "../assets/images/Dawki.jpeg";
-import mawlynnong from "../assets/images/Mawlynnong.jpeg";
+import shillong from "../assets/images/Shillong.avif";
+import cherrapunji from "../assets/images/Cherrapunji.avif";
+import dawki from "../assets/images/Dawki.avif";
+import mawlynnong from "../assets/images/Mawlynnong.avif";
 
 // ===============================
 // HIMACHAL IMAGES
 // ===============================
-import himachal from "../assets/images/Himachal.jpg";
-import manali from "../assets/images/Manali.jpeg";
-import shimla from "../assets/images/Shimla.jpeg";
-import dharamshala from "../assets/images/Dharamshala.jpeg";
-import spiti from "../assets/images/Spiti.jpeg";
+import manali from "../assets/images/Manali.avif";
+import shimla from "../assets/images/Shimla.avif";
+import dharamshala from "../assets/images/Dharamshala.avif";
+import spiti from "../assets/images/Spiti.avif";
 
 // ===============================
 // VARANASI IMAGES
 // ===============================
-import varanasi from "../assets/images/Varanasi.jpg";
-import dashashwamedh from "../assets/images/Dashashwamedh.jpeg";
-import sarnath from "../assets/images/Sarnath.jpeg";
-import manikarnika from "../assets/images/Manikarnika.jpeg";
-import kashiVishwanath from "../assets/images/KashiVishwanath.jpeg";
+import dashashwamedh from "../assets/images/Dashashwamedh.avif";
+import sarnath from "../assets/images/Sarnath.avif";
+import manikarnika from "../assets/images/Manikarnika.avif";
+import kashiVishwanath from "../assets/images/KashiVishwanath.avif";
 
 // ===============================
 // LADAKH IMAGES
 // ===============================
-import ladakh from "../assets/images/Ladakh.jpg";
-import leh from "../assets/images/Leh.jpeg";
-import pangong from "../assets/images/Pangong.jpeg";
-import nubra from "../assets/images/Nubra.jpeg";
-import zanskar from "../assets/images/Zanskar.jpeg";
+import leh from "../assets/images/Leh.avif";
+import pangong from "../assets/images/Pangong.avif";
+import nubra from "../assets/images/Nubra.avif";
+import zanskar from "../assets/images/Zanskar.avif";
 
+// Backgrounds are served from public/hero at three widths; see heroImages.js.
+const hero = (slug, width) => {
+  const { src, srcSet } = heroImage(slug, width);
+  return { bgImage: src, bgSrcSet: srcSet };
+};
 
 // =====================================================
 // DESTINATIONS
@@ -87,7 +86,7 @@ export const destinations = [
     tagline: "Where heaven touches earth.",
     description:
       "Snow-covered mountains, serene lakes, and timeless landscapes create journeys worth remembering forever.",
-    bgImage: kashmir,
+    ...hero("kashmir", 1535),
     accent: "#5bc8c8",
 
     places: [
@@ -124,7 +123,7 @@ export const destinations = [
     tagline: "Where every road tells a story.",
     description:
       "Discover India's timeless forts, vibrant cities, golden deserts, and unforgettable royal experiences.",
-    bgImage: rajasthan,
+    ...hero("rajasthan", 1535),
     accent: "#e8a838",
 
     places: [
@@ -161,7 +160,7 @@ export const destinations = [
     tagline: "God's Own Country.",
     description:
       "Drift through tranquil backwaters, lush green landscapes, and the slow, beautiful rhythm of the south.",
-    bgImage: kerala,
+    ...hero("kerala", 1535),
     accent: "#34a853",
 
     places: [
@@ -198,7 +197,7 @@ export const destinations = [
     tagline: "Where the sea meets freedom.",
     description:
       "Sun-drenched beaches, Portuguese architecture, vibrant nightlife, and the spirit of endless summer.",
-    bgImage: goa,
+    ...hero("goa", 1535),
     accent: "#ff7043",
 
     places: [
@@ -235,7 +234,7 @@ export const destinations = [
     tagline: "Where clouds are born.",
     description:
       "Discover mist-covered hills, living root bridges, hidden waterfalls, and a world entirely shaped by nature.",
-    bgImage: meghalaya,
+    ...hero("meghalaya", 1672),
     accent: "#5bc8c8",
 
     places: [
@@ -272,7 +271,7 @@ export const destinations = [
     tagline: "Land of the Gods.",
     description:
       "Alpine meadows, pine-scented valleys, ancient temples, and some of the world's most dramatic mountain roads.",
-    bgImage: himachal,
+    ...hero("himachal", 1672),
     accent: "#7c9cbf",
 
     places: [
@@ -309,7 +308,7 @@ export const destinations = [
     tagline: "Older than history itself.",
     description:
       "Experience the timeless rhythm of the Ganges, where spirituality, culture, and ancient history meet at dawn.",
-    bgImage: varanasi,
+    ...hero("varanasi", 1535),
     accent: "#f4a261",
 
     places: [
@@ -346,7 +345,7 @@ export const destinations = [
     tagline: "Where the sky begins.",
     description:
       "Ride beyond the ordinary — dramatic mountains, monastery-dotted ridges, and endless skies turn every road into an adventure.",
-    bgImage: ladakh,
+    ...hero("ladakh", 1535),
     accent: "#8ecae6",
 
     places: [

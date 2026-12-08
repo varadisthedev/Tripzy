@@ -140,11 +140,11 @@ function resolveAirportCity(cityName, fallback = "Delhi") {
 
 function getAirlineImage(airline) {
   const a = (airline || "").toLowerCase();
-  if (a.includes("indigo")) return "/flight-planes-image/indigo.jpeg";
-  if (a.includes("air india") || a.includes("vistara")) return "/flight-planes-image/airindia.jpeg";
-  if (a.includes("spice")) return "/flight-planes-image/spicejet.jpeg";
-  if (a.includes("akasa") || a.includes("alaska") || a.includes("star") || a.includes("trujet") || a.includes("flybig")) return "/flight-planes-image/alaskaair.jpeg";
-  return "/flight-planes-image/indigo.jpeg";
+  if (a.includes("indigo")) return "/flight-planes-image/indigo.avif";
+  if (a.includes("air india") || a.includes("vistara")) return "/flight-planes-image/airindia.avif";
+  if (a.includes("spice")) return "/flight-planes-image/spicejet.avif";
+  if (a.includes("akasa") || a.includes("alaska") || a.includes("star") || a.includes("trujet") || a.includes("flybig")) return "/flight-planes-image/alaskaair.avif";
+  return "/flight-planes-image/indigo.avif";
 }
 
 function getAirlineLogo(airline) {
@@ -481,18 +481,18 @@ function FlightPredictions({ itinerary, source, date, direction = "outbound", is
  * ever lands, key the filename off its service name instead.
  */
 const GENERIC_RAIL_IMAGES = [
-  "/train-images/vandebharat.jpeg",
-  "/train-images/rajdhani.jpeg",
-  "/train-images/shatabdi.jpeg",
-  "/train-images/Humsafar.jpeg",
-  "/train-images/Duronto.jpeg",
-  "/train-images/Garib%20Rath.jpeg",
-  "/train-images/Express%20Blue.jpeg",
-  "/train-images/Passenger.jpeg",
-  "/train-images/toytrain.jpeg",
-  "/train-images/image3.jpg",
-  "/train-images/images.jpeg",
-  "/train-images/images2.jpeg",
+  "/train-images/vandebharat.avif",
+  "/train-images/rajdhani.avif",
+  "/train-images/shatabdi.avif",
+  "/train-images/Humsafar.avif",
+  "/train-images/Duronto.avif",
+  "/train-images/Garib%20Rath.avif",
+  "/train-images/Express%20Blue.avif",
+  "/train-images/Passenger.avif",
+  "/train-images/toytrain.avif",
+  "/train-images/image3.avif",
+  "/train-images/images.avif",
+  "/train-images/images2.avif",
 ];
 
 function railImageFor(quote) {
@@ -704,7 +704,7 @@ function RailPredictions({ itinerary, source, date, direction = "outbound", isTr
  * (see bus_predictor.py) — so this, unlike rail, never shows an error card
  * for an unknown city, only for a genuinely unreachable ML service.
  */
-const GENERIC_BUS_IMAGES = ["/bus-images/bus1.jpg", "/bus-images/bus2.jpg", "/bus-images/bus3.jpg"];
+const GENERIC_BUS_IMAGES = ["/bus-images/bus1.avif", "/bus-images/bus2.avif", "/bus-images/bus3.avif"];
 
 function busImageFor(quote) {
   const hash = `${quote?.date || ""}${quote?.predictedFare || ""}`

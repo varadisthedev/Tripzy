@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { LogIn, UserPlus } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import logoImg from "../../assets/images/logo.webp";
+import logoImg from "../../assets/images/logo.avif";
 
 export default function Navbar({ onOpenAuth }) {
   const [scrolled, setScrolled] = useState(false);
@@ -11,7 +11,7 @@ export default function Navbar({ onOpenAuth }) {
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 30);
     onScroll();
-    window.addEventListener("scroll", onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 

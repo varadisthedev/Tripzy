@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { destinations } from "../../data/destinations";
@@ -12,37 +12,63 @@ const wrap = (idx, len) => ((idx % len) + len) % len;
 // modal's own typing/animation for frames.
 export default function HeroSection({ onOpenAuth, paused = false }) {
   const [activeIdx, setActiveIdx] = useState(0);
+  const [prevIdx, setPrevIdx] = useState(null);
   const [cardIdx, setCardIdx] = useState(0);
   const [direction, setDirection] = useState(1);
-  const [bgLoaded, setBgLoaded] = useState({});
+  const activeIdxRef = useRef(0);
 
   const dest = destinations[activeIdx];
+
+  useEffect(() => {
+    activeIdxRef.current = activeIdx;
+  }, [activeIdx]);
 
   /* ─── auto-rotate destination every 6.5s ─── */
   useEffect(() => {
     if (paused) return undefined;
     const timer = setInterval(() => {
+      const current = activeIdxRef.current;
       setDirection(1);
-      setActiveIdx((i) => wrap(i + 1, destinations.length));
+      setPrevIdx(current);
+      setActiveIdx(wrap(current + 1, destinations.length));
       setCardIdx(0);
     }, 6500);
     return () => clearInterval(timer);
   }, [paused]);
 
-  /* ─── preload background images ─── */
+  /* ─── keep the outgoing slide mounted until its fade finishes ─── */
   useEffect(() => {
-    destinations.forEach((d, i) => {
-      if (bgLoaded[i]) return;
+    if (prevIdx === null) return undefined;
+    const timer = setTimeout(() => setPrevIdx(null), 1500);
+    return () => clearTimeout(timer);
+  }, [prevIdx]);
+
+  /* ─── warm the next slide only, once the browser is idle ─── */
+  useEffect(() => {
+    const next = destinations[wrap(activeIdx + 1, destinations.length)];
+    const preload = () => {
       const img = new Image();
-      img.src = d.bgImage;
-      img.onload = () => setBgLoaded((prev) => ({ ...prev, [i]: true }));
-    });
-  }, []);
+      img.sizes = "100vw";
+      img.srcset = next.bgSrcSet;
+      img.src = next.bgImage;
+    };
+    const hasIdle = typeof window.requestIdleCallback === "function";
+    const handle = hasIdle
+      ? window.requestIdleCallback(preload, { timeout: 3000 })
+      : window.setTimeout(preload, 1500);
+    return () => {
+      if (hasIdle) window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+    };
+  }, [activeIdx]);
 
   const goTo = useCallback(
     (idx) => {
-      setDirection(idx > activeIdx ? 1 : -1);
-      setActiveIdx(wrap(idx, destinations.length));
+      const next = wrap(idx, destinations.length);
+      if (next === activeIdx) return;
+      setDirection(next > activeIdx ? 1 : -1);
+      setPrevIdx(activeIdx);
+      setActiveIdx(next);
       setCardIdx(0);
     },
     [activeIdx]
@@ -61,26 +87,30 @@ export default function HeroSection({ onOpenAuth, paused = false }) {
   return (
     <section className="relative w-full h-screen min-h-[720px] overflow-hidden bg-slate-950" id="hero">
       {/* ── Dynamic Cinematic Backgrounds with Slow Ken Burns Motion ── */}
-      {destinations.map((d, i) => (
-        <div
-          key={`bg-${i}`}
-          className="absolute inset-0 w-full h-full overflow-hidden"
-          style={{
-            opacity: i === activeIdx ? 1 : 0,
-            transition: "opacity 1.4s ease-in-out",
-            zIndex: i === activeIdx ? 1 : 0,
-          }}
-        >
-          {i === activeIdx ? (
+      {destinations.map((d, i) => {
+        const isActive = i === activeIdx;
+        if (!isActive && i !== prevIdx) return null;
+        return (
+          <div
+            key={`bg-${i}`}
+            className="absolute inset-0 w-full h-full overflow-hidden"
+            style={{
+              opacity: isActive ? 1 : 0,
+              transition: "opacity 1.4s ease-in-out",
+              zIndex: isActive ? 1 : 0,
+            }}
+          >
             <motion.img
               src={d.bgImage}
+              srcSet={d.bgSrcSet}
+              sizes="100vw"
               alt={d.name}
               initial={{ scale: 1 }}
-              animate={{ scale: paused ? 1.04 : 1.08 }}
+              animate={{ scale: isActive && !paused ? 1.08 : 1 }}
               transition={
-                paused
-                  ? { duration: 0 }
-                  : { duration: 7, ease: "linear", repeat: Infinity, repeatType: "reverse" }
+                isActive && !paused
+                  ? { duration: 7, ease: "linear", repeat: Infinity, repeatType: "reverse" }
+                  : { duration: 0 }
               }
               style={{
                 width: "100%",
@@ -90,25 +120,12 @@ export default function HeroSection({ onOpenAuth, paused = false }) {
                 display: "block",
                 filter: "saturate(1.2) contrast(1.06) brightness(0.92)",
               }}
-              loading={i === 0 ? "eager" : "lazy"}
+              fetchPriority={i === 0 ? "high" : "auto"}
+              decoding="async"
             />
-          ) : (
-            <img
-              src={d.bgImage}
-              alt={d.name}
-              style={{
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-                objectPosition: "center",
-                display: "block",
-                filter: "saturate(1.2) contrast(1.06) brightness(0.92)",
-              }}
-              loading="lazy"
-            />
-          )}
-        </div>
-      ))}
+          </div>
+        );
+      })}
 
       {/* ── Atmospheric Ambient Lighting Glow ── */}
       <div
@@ -272,6 +289,7 @@ export default function HeroSection({ onOpenAuth, paused = false }) {
                           alt={place.name}
                           className="absolute inset-0 w-full h-full object-cover"
                           loading="lazy"
+                          decoding="async"
                         />
 
                         {/* Gradient overlay at bottom of card only */}

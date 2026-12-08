@@ -2,7 +2,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { MapPin, ArrowRight, Star } from "lucide-react";
 import { Link } from "react-router-dom";
-import munnarImg from "../../../assets/images/Munnar.jpeg";
+import munnarImg from "../../../assets/images/Munnar.avif";
 
 // Seasonal picks — swap out or extend with backend data later
 const SEASONAL_PICKS = [

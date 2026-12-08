@@ -3,16 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Star, Calendar, Check, Users, ChevronRight } from "lucide-react";
 
-import goaImg from "../../../assets/images/Goa.jpg";
-import kashmirImg from "../../../assets/images/Kashmir.jpg";
-import rajasthanImg from "../../../assets/images/Rajasthan.jpg";
+import { heroImage } from "../../../data/heroImages";
 import { TOP_PICKS } from "../lib/topPickItineraries";
 import { addDays, formatTripRange, nextSaturday } from "../lib/weekendDates";
 
 const PICK_IMAGES = {
-  goa: goaImg,
-  kashmir: kashmirImg,
-  rajasthan: rajasthanImg,
+  goa: heroImage("goa", 1535),
+  kashmir: heroImage("kashmir", 1535),
+  rajasthan: heroImage("rajasthan", 1535),
 };
 
 export default function TopPicksSection() {
@@ -66,9 +64,13 @@ export default function TopPicksSection() {
           >
             <div className="relative h-56 w-full overflow-hidden bg-slate-100">
               <img
-                src={pick.image}
+                src={pick.image.src}
+                srcSet={pick.image.srcSet}
+                sizes="(min-width: 1024px) 400px, (min-width: 768px) 50vw, 100vw"
                 alt={pick.title}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                loading="lazy"
+                decoding="async"
               />
               <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-full text-xs font-bold text-[#0D324D] flex items-center gap-1.5 shadow-md">
                 <span>{pick.categoryEmoji}</span>

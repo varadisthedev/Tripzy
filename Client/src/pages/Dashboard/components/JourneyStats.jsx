@@ -1,7 +1,9 @@
 import { motion } from "framer-motion";
 import { Luggage, MapPin, Map, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import adventureImg from "../../../assets/images/Ladakh.jpg";
+import { heroImage } from "../../../data/heroImages";
+
+const adventureImg = heroImage("ladakh", 1535);
 
 export default function JourneyStats({ trips = 0, places = 0, itineraries = 0 }) {
     const stats = [
@@ -52,9 +54,13 @@ export default function JourneyStats({ trips = 0, places = 0, itineraries = 0 })
             {/* Right — adventure CTA */}
             <div className="relative flex items-center overflow-hidden min-w-[220px]">
                 <img
-                    src={adventureImg}
+                    src={adventureImg.src}
+                    srcSet={adventureImg.srcSet}
+                    sizes="(min-width: 1024px) 320px, 100vw"
                     alt="Adventure awaits"
                     className="absolute inset-0 w-full h-full object-cover"
+                    loading="lazy"
+                    decoding="async"
                 />
                 <div className="absolute inset-0 bg-gradient-to-l from-transparent via-black/30 to-black/60" />
                 <div className="relative z-10 p-5">

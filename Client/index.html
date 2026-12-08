@@ -6,11 +6,77 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Tripzy" />
+  <meta name="theme-color" content="#0a0f1e" />
   <title>Tripzy</title>
 
+  <!--
+    The landing page is client-rendered, so without this the hero photo cannot
+    start downloading until the JS bundle has parsed and React has mounted.
+    Preloading lets the browser start on the image during HTML parse instead.
+  -->
+  <link rel="preload" as="image" href="/hero/kashmir-1535.avif"
+    imagesrcset="/hero/kashmir-640.avif 640w, /hero/kashmir-1080.avif 1080w, /hero/kashmir-1535.avif 1535w"
+    imagesizes="100vw" fetchpriority="high" />
+
+  <!--
+    Boot shell: paints the first hero slide before React mounts. It sits behind
+    #root, so React's own hero covers it as soon as it renders, and main.jsx
+    removes it once the page has loaded. Only enabled on "/" so a deep link to
+    another route never flashes the hero.
+  -->
+  <script>
+    if (location.pathname === "/" || location.pathname === "/index.html") {
+      document.documentElement.classList.add("has-boot");
+    }
+  </script>
+  <style>
+    #boot {
+      display: none;
+    }
+
+    html.has-boot #boot {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      background: #020617;
+    }
+
+    #boot img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      filter: saturate(1.2) contrast(1.06) brightness(0.92);
+    }
+
+    #boot .boot-veil {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg,
+          rgba(255, 255, 255, 0.82) 0%,
+          rgba(255, 255, 255, 0.65) 28%,
+          rgba(255, 255, 255, 0.3) 52%,
+          rgba(255, 255, 255, 0.08) 72%,
+          rgba(255, 255, 255, 0) 100%);
+    }
+
+    #root {
+      position: relative;
+      z-index: 1;
+    }
+  </style>
 </head>
 
 <body>
+  <div id="boot" aria-hidden="true">
+    <img src="/hero/kashmir-1535.avif"
+      srcset="/hero/kashmir-640.avif 640w, /hero/kashmir-1080.avif 1080w, /hero/kashmir-1535.avif 1535w"
+      sizes="100vw" alt="" fetchpriority="high" decoding="async" />
+    <div class="boot-veil"></div>
+  </div>
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>

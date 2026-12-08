@@ -98,9 +98,12 @@ export default function DestinationsSection() {
             <div className="lg:col-span-5 relative rounded-3xl overflow-hidden min-h-[320px] border border-white/60 shadow-[0_18px_50px_rgba(19,60,85,0.18)]">
               <img
                 src={active.bgImage}
+                srcSet={active.bgSrcSet}
+                sizes="(min-width: 1024px) 460px, 100vw"
                 alt={active.name}
                 className="absolute inset-0 w-full h-full object-cover"
                 loading="lazy"
+                decoding="async"
               />
               <div
                 className="absolute inset-0"
@@ -145,6 +148,7 @@ export default function DestinationsSection() {
                       alt={place.name}
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                       loading="lazy"
+                      decoding="async"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#050D1A]/55 to-transparent" />
                   </div>

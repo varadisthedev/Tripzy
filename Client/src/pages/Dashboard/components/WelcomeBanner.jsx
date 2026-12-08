@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-// import heroImg from "../../../assets/images/hero.webp";
-import heroImgMountains from "../../../assets/images/heroMountains.webp";
+// import heroImg from "../../../assets/images/hero.avif";
+import heroImgMountains from "../../../assets/images/heroMountains.avif";
 
 export default function WelcomeBanner({ userName }) {
   const firstName = userName ? userName.split(" ")[0] : "Explorer";

@@ -125,7 +125,7 @@ export default function GeneratingItineraryPage() {
               fighting it for attention. Faded into the page background at
               the bottom so it reads as a backdrop, not a hard-edged image. */}
           <img
-            src="/itinary/travel-landscape-banner.jpg"
+            src="/itinary/travel-landscape-banner.avif"
             alt=""
             aria-hidden="true"
             className="absolute inset-x-0 top-0 w-full h-72 sm:h-96 object-cover pointer-events-none select-none -z-10"

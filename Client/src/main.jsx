@@ -11,3 +11,17 @@ createRoot(document.getElementById('root')).render(
     </LocationProvider>
   </StrictMode>,
 )
+
+// The boot shell in index.html sits behind #root, so it is already covered by
+// the time this runs. Removing it after `load` keeps it around long enough that
+// a slow first paint can never reveal a blank page.
+const dropBoot = () => {
+  const boot = document.getElementById('boot')
+  if (boot) boot.remove()
+}
+
+if (document.readyState === 'complete') {
+  requestAnimationFrame(dropBoot)
+} else {
+  window.addEventListener('load', () => requestAnimationFrame(dropBoot), { once: true })
+}

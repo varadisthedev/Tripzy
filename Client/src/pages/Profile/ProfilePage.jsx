@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import UserNavbar from "../../components/layout/UserNavbar";
 import Footer from "../../components/layout/Footer";
-import defaultProfileImg from "../../assets/images/ProfileImg.jpeg";
+import defaultProfileImg from "../../assets/images/ProfileImg.avif";
 import {
   fetchCurrentUser,
   fetchUserProfile,

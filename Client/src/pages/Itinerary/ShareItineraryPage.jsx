@@ -5,7 +5,7 @@ import ItineraryResults from "./ItineraryResults";
 import { unwrapItineraryRecord } from "./unwrapItinerary";
 import { fetchPublicItinerary } from "../../lib/authApi";
 import { downloadItineraryIcs } from "./itineraryToIcs";
-import logoImg from "../../assets/images/logo.webp";
+import logoImg from "../../assets/images/logo.avif";
 
 export default function ShareItineraryPage() {
   const { id } = useParams();
